@@ -1,0 +1,9 @@
+node_modules/
+results/
+*.jtl
+*.tar.gz
+*.tgz
+apache-jmeter-*/
+k6-v*/
+summary.json
+.DS_Store

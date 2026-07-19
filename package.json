@@ -1,0 +1,16 @@
+{
+  "name": "performance-testing-k6",
+  "version": "0.1.0",
+  "description": "Performance testing with k6 (smoke/load/stress/soak) and a JMeter plan, against a deterministic local target, gated on SLO thresholds in CI.",
+  "type": "module",
+  "scripts": {
+    "api": "node api/server.mjs",
+    "smoke": "k6 run scripts/smoke.js",
+    "load": "k6 run scripts/load.js",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "eslint": "^9.13.0"
+  }
+}

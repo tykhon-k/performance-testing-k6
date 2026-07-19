@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run lint
+
+  k6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install k6
+        run: |
+          curl -sSL https://github.com/grafana/k6/releases/download/v0.54.0/k6-v0.54.0-linux-amd64.tar.gz -o k6.tar.gz
+          tar -xzf k6.tar.gz
+          sudo install k6-v0.54.0-linux-amd64/k6 /usr/local/bin/k6
+      - name: Start target API
+        run: |
+          node api/server.mjs &
+          for _ in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
+      - name: Smoke test
+        run: k6 run scripts/smoke.js
+      - name: Load test (SLO thresholds)
+        run: k6 run scripts/load.js
+
+  jmeter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install JMeter
+        run: |
+          curl -sSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz -o jmeter.tgz
+          tar -xzf jmeter.tgz
+      - name: Start target API
+        run: |
+          node api/server.mjs &
+          for _ in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
+      - name: Run JMeter plan (non-GUI)
+        run: |
+          ./apache-jmeter-5.6.3/bin/jmeter -n \
+            -t jmeter/bookstore-plan.jmx \
+            -Jhost=localhost -Jport=3000 \
+            -l results.jtl
+      - name: Fail on any sampler error
+        run: |
+          if grep -q ",false," results.jtl; then
+            echo "JMeter recorded failed samples:"
+            grep ",false," results.jtl
+            exit 1
+          fi
+          echo "all JMeter samples passed"
+      - name: Upload JMeter results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-results
+          path: results.jtl
+          retention-days: 7
